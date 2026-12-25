@@ -1,0 +1,16 @@
+
+/* Component-specific styles belong alongside their components. */
+
+/* Global design tokens and base styles are defined in index.css. */
+
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+@media (max-width: 640px) {
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
