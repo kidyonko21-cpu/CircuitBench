@@ -14,6 +14,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 const navigation = [
   { label: 'Overview', path: '/', icon: Home, end: true },
   { label: 'Calculators', path: '/calculators', icon: Activity },
+  { label: 'Circuit Builder', path: '/builder', icon: CircuitBoard },
   { label: 'Components', path: '/components', icon: Component },
   { label: 'Project notebook', path: '/notebook', icon: BookOpen },
   { label: 'Bill of materials', path: '/materials', icon: ClipboardList },

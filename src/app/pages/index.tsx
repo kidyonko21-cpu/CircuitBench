@@ -1,3 +1,4 @@
+
 import { useState } from 'react'
 import {
   Activity,
@@ -16,7 +17,8 @@ import LEDResistorCalculator from '../../features/calculators/LEDResistorCalcula
 import VoltageDividerCalculator from '../../features/calculators/VoltageDividerCalculator'
 import ProjectNotebook from '../../features/notebook/ProjectNotebook'
 import ComponentLibrary from '../../features/components-library/ComponentLibrary'
-
+import CircuitBuilder from '../../features/circuit-builder/CircuitBuilder'
+import BillOfMaterials from '../../features/bill-of-materials/BillOfMaterials'
 
 const tools = [
   {
@@ -29,13 +31,22 @@ const tools = [
     number: '01',
   },
   {
+    title: 'Circuit Builder',
+    description:
+      'Create circuit layouts, place electronic components, and connect them in a visual workspace.',
+    icon: CircuitBoard,
+    path: '/builder',
+    tag: 'Design tool',
+    number: '02',
+  },
+  {
     title: 'Component library',
     description:
       'Explore electronic components, understand their specifications, and learn how they work.',
     icon: Component,
     path: '/components',
     tag: 'Reference',
-    number: '02',
+    number: '03',
   },
   {
     title: 'Project notebook',
@@ -44,7 +55,7 @@ const tools = [
     icon: BookOpen,
     path: '/notebook',
     tag: 'Workspace',
-    number: '03',
+    number: '04',
   },
   {
     title: 'Bill of materials',
@@ -53,7 +64,7 @@ const tools = [
     icon: ClipboardList,
     path: '/materials',
     tag: 'Planning',
-    number: '04',
+    number: '05',
   },
 ]
 
@@ -119,7 +130,7 @@ export function DashboardPage() {
           </div>
 
           <span className="rounded-md border border-[var(--color-border)] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-muted)]">
-            4 workspaces
+            5 workspaces
           </span>
         </div>
 
@@ -330,17 +341,16 @@ export function ComponentsPage() {
   return <ComponentLibrary />
 }
 
+export function CircuitBuilderPage() {
+  return <CircuitBuilder />
+}
+
 export function NotebookPage() {
   return <ProjectNotebook />
 }
 
 export function BillOfMaterialsPage() {
-  return (
-    <PlaceholderPage
-      title="Bill of materials"
-      description="Create and organize component lists for your electronics projects."
-    />
-  )
+  return <BillOfMaterials />
 }
 
 export function NotFoundPage() {

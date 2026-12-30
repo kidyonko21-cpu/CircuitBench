@@ -1,75 +1,69 @@
-# React + TypeScript + Vite
+# CircuitBench
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+**An interactive electronics workbench for learning, calculating, and organizing electronic circuits.**
 
-Currently, two official plugins are available:
+CircuitBench brings essential electronics calculators, component references, project notes, and bill-of-materials management into one workspace.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+### Engineering Calculators
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **Ohm's Law Calculator** — Calculate voltage, current, resistance, and power.
+- **LED Resistor Calculator** — Calculate suitable series resistance and resistor power requirements.
+- **Voltage Divider Calculator** — Calculate output voltage, resistor voltage drops, current, and power.
 
-## Expanding the ESLint configuration
+Each calculator provides input validation, unit handling where applicable, and calculated results.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+### Component Library
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+A searchable reference library covering:
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+- Resistors
+- Capacitors
+- LEDs
+- Diodes
+- Transistors
+- Inductors
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### Project Notebook
 
-```
+- Create and manage projects.
+- Write and organize project notes.
+- Edit and delete entries.
+- Keep project information available between browser sessions.
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+### Bill of Materials
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+- Create project component lists.
+- Add components and quantities.
+- Include notes.
+- Edit and remove items.
+- Preserve project data between browser sessions.
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### Circuit Builder
 
-```
+A workspace for basic circuit-building functionality.
+
+## Technology
+
+- React
+- TypeScript
+- Vite
+- Tailwind CSS
+- Lucide React
+- Vitest
+- Browser localStorage
+
+## Getting Started
+
+### Requirements
+
+- Node.js
+- npm
+
+### Installation
+
+Clone the repository:
+
+```bash
+git clone YOUR_REPOSITORY_URL
