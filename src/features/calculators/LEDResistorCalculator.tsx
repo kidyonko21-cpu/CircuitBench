@@ -1,6 +1,5 @@
 
 import { useMemo, useState } from 'react'
-
 import {
   Activity,
   AlertTriangle,
@@ -9,33 +8,13 @@ import {
   RotateCcw,
   Zap,
 } from 'lucide-react'
-
-const STANDARD_RESISTORS = [
-  10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82,
-]
-
-const POWER_RATINGS = [0.125, 0.25, 0.5, 1, 2, 5, 10]
-
-function getNextStandardResistance(required: number): number {
-  for (let decade = -1; decade <= 9; decade += 1) {
-    const multiplier = 10 ** decade
-
-    for (const base of STANDARD_RESISTORS) {
-      const candidate = base * multiplier
-
-      if (candidate >= required) {
-        return candidate
-      }
-    }
-  }
-
-  return required
-}
+import { calculateLedResistor } from './logic/ledResistor'
+import SaveCalculationControl from '../notebook/SaveCalculationControl'
 
 function formatNumber(value: number, digits = 4): string {
   if (!Number.isFinite(value)) return '—'
 
-  if (Math.abs(value) >= 0.001 && Math.abs(value) < 1_000_000) {
+  if (Math.abs(value) >= 0.001 && Math.abs(value) < 1000000) {
     return Number(value.toPrecision(digits)).toLocaleString('en-US', {
       maximumFractionDigits: digits,
     })
@@ -45,8 +24,8 @@ function formatNumber(value: number, digits = 4): string {
 }
 
 function formatResistance(value: number): string {
-  if (value >= 1_000_000) {
-    return `${formatNumber(value / 1_000_000)} MΩ`
+  if (value >= 1000000) {
+    return `${formatNumber(value / 1000000)} MΩ`
   }
 
   if (value >= 1000) {
@@ -54,15 +33,6 @@ function formatResistance(value: number): string {
   }
 
   return `${formatNumber(value)} Ω`
-}
-
-function getRecommendedPowerRating(dissipation: number): number {
-  const requiredRating = dissipation * 2
-
-  return (
-    POWER_RATINGS.find((rating) => rating >= requiredRating) ??
-    POWER_RATINGS[POWER_RATINGS.length - 1]
-  )
 }
 
 function CircuitDiagram() {
@@ -74,7 +44,6 @@ function CircuitDiagram() {
         aria-label="Series LED circuit with a voltage supply, resistor, LED, and return path"
         className="h-auto w-full"
       >
-        {/* Circuit wiring */}
         <g
           fill="none"
           stroke="#a5adb7"
@@ -82,21 +51,13 @@ function CircuitDiagram() {
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          {/* Supply to resistor */}
           <path d="M75 65 H175" />
-
-          {/* Resistor to LED */}
           <path d="M275 65 H390" />
-
-          {/* LED to return */}
           <path d="M435 65 H525 V145 H75" />
-
-          {/* Power source */}
           <path d="M75 65 V87 M75 115 V145" />
           <path d="M65 87 H85 M65 115 H85" />
         </g>
 
-        {/* Resistor */}
         <path
           d="M175 65 L185 48 L200 82 L215 48 L230 82 L245 48 L260 82 L275 65"
           fill="none"
@@ -105,29 +66,18 @@ function CircuitDiagram() {
           strokeLinejoin="round"
         />
 
-        {/* LED diode symbol */}
         <g
           stroke="#ff4f00"
           strokeWidth="3"
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          {/* Diode triangle */}
-          <path
-            d="M390 43 L430 65 L390 87 Z"
-            fill="#ff4f00"
-            stroke="#ff4f00"
-          />
-
-          {/* Cathode bar */}
+          <path d="M390 43 L430 65 L390 87 Z" fill="#ff4f00" />
           <path d="M435 42 V88" fill="none" />
-
-          {/* Emitted light arrows */}
           <path d="M402 35 L419 18 M410 18 H419 V27" fill="none" />
           <path d="M420 43 L437 26 M428 26 H437 V35" fill="none" />
         </g>
 
-        {/* Labels */}
         <g fill="#f4f5f6" fontSize="13" textAnchor="middle">
           <text x="75" y="27">Supply</text>
           <text x="225" y="27">Series resistor</text>
@@ -173,14 +123,8 @@ export default function LEDResistorCalculator() {
       return 'Enter all three values to calculate a resistor.'
     }
 
-    if (!inputsAreFinite) {
-      return 'Enter valid numerical values.'
-    }
-
-    if (supply <= 0) {
-      return 'Supply voltage must be greater than zero.'
-    }
-
+    if (!inputsAreFinite) return 'Enter valid numerical values.'
+    if (supply <= 0) return 'Supply voltage must be greater than zero.'
     if (forward <= 0) {
       return 'LED forward voltage must be greater than zero.'
     }
@@ -206,30 +150,21 @@ export default function LEDResistorCalculator() {
     currentMilliAmps,
   ])
 
-  const results = useMemo(() => {
+  const calculation = useMemo(() => {
     if (validationMessage) return null
 
-    const currentAmps = currentMilliAmps / 1000
-    const voltageAcrossResistor = supply - forward
-    const idealResistance = voltageAcrossResistor / currentAmps
-    const standardResistance = getNextStandardResistance(idealResistance)
-
-    const actualCurrent = voltageAcrossResistor / standardResistance
-    const actualPower =
-      actualCurrent * actualCurrent * standardResistance
-
-    const recommendedPower = getRecommendedPowerRating(actualPower)
-
-    return {
-      voltageAcrossResistor,
-      idealResistance,
-      standardResistance,
-      actualCurrent,
-      actualCurrentMilliAmps: actualCurrent * 1000,
-      actualPower,
-      recommendedPower,
-    }
+    return calculateLedResistor({
+      supplyVoltage: supply,
+      forwardVoltage: forward,
+      desiredCurrentMilliAmps: currentMilliAmps,
+    })
   }, [supply, forward, currentMilliAmps, validationMessage])
+
+  const results =
+    calculation?.valid === true ? calculation.results : null
+
+  const calculationError =
+    calculation?.valid === false ? calculation.error : null
 
   function resetCalculator() {
     setSupplyVoltage('5')
@@ -333,10 +268,13 @@ export default function LEDResistorCalculator() {
                     step="any"
                     inputMode="decimal"
                     value={field.value}
-                    onChange={(event) => field.setter(event.target.value)}
+                    onChange={(event) =>
+                      field.setter(event.target.value)
+                    }
                     placeholder={field.placeholder}
                     className="min-w-0 flex-1 bg-transparent px-3 py-3 text-sm text-white outline-none placeholder:text-slate-600"
                   />
+
                   <span className="flex min-w-14 items-center justify-center border-l border-[var(--color-border)] px-3 text-sm font-semibold text-[var(--color-muted)]">
                     {field.unit}
                   </span>
@@ -350,9 +288,11 @@ export default function LEDResistorCalculator() {
               <Zap size={14} className="text-[var(--color-accent)]" />
               Resistance formula
             </div>
+
             <p className="mt-3 font-mono text-base text-white">
               R = (Vs − Vf) ÷ I
             </p>
+
             <p className="mt-2 text-xs leading-5 text-[var(--color-muted)]">
               Resistor voltage equals supply voltage minus LED forward
               voltage. Divide by current in amperes.
@@ -394,6 +334,24 @@ export default function LEDResistorCalculator() {
                   </p>
                 </div>
               </div>
+            ) : calculationError ? (
+              <div
+                role="status"
+                className="flex items-start gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-4"
+              >
+                <AlertTriangle
+                  size={18}
+                  className="mt-0.5 shrink-0 text-amber-400"
+                />
+                <div>
+                  <p className="text-sm font-semibold text-white">
+                    Calculation unavailable
+                  </p>
+                  <p className="mt-1 text-xs leading-5 text-[var(--color-muted)]">
+                    {calculationError}
+                  </p>
+                </div>
+              </div>
             ) : results ? (
               <div className="space-y-3">
                 <div className="rounded-lg border border-[var(--color-accent)]/30 bg-[var(--color-accent-soft)] p-5">
@@ -422,10 +380,6 @@ export default function LEDResistorCalculator() {
                     label: 'Resistor power dissipation',
                     value: `${formatNumber(results.actualPower * 1000)} mW`,
                   },
-                  {
-                    label: 'Suggested minimum power rating',
-                    value: `${results.recommendedPower} W`,
-                  },
                 ].map((item) => (
                   <div
                     key={item.label}
@@ -439,6 +393,21 @@ export default function LEDResistorCalculator() {
                     </span>
                   </div>
                 ))}
+
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--color-border)] bg-[#17191d]/50 p-3">
+                  <span className="text-xs text-[var(--color-muted)]">
+                    Suggested minimum power rating
+                  </span>
+                  {results.recommendedPower !== null ? (
+                    <span className="text-sm font-bold text-white">
+                      {results.recommendedPower} W
+                    </span>
+                  ) : (
+                    <span className="text-right text-xs font-semibold text-amber-400">
+                      No listed rating meets the 2× margin
+                    </span>
+                  )}
+                </div>
               </div>
             ) : null}
           </section>
@@ -449,6 +418,34 @@ export default function LEDResistorCalculator() {
           </section>
         </div>
       </div>
+
+      {results && (
+        <SaveCalculationControl
+          calculator="LED resistor"
+          title="LED series resistor calculation"
+          inputs={[
+            { label: 'Supply voltage', value: `${supplyVoltage} V` },
+            { label: 'LED forward voltage', value: `${forwardVoltage} V` },
+            { label: 'Desired LED current', value: `${desiredCurrent} mA` },
+          ]}
+          results={[
+            { label: 'Ideal resistance', value: `${formatResistance(results.idealResistance)}` },
+            { label: 'Selected standard resistance', value: `${formatResistance(results.standardResistance)}` },
+            { label: 'Actual LED current', value: `${formatNumber(results.actualCurrentMilliAmps)} mA` },
+            { label: 'Resistor power dissipation', value: `${formatNumber(results.actualPower * 1000)} mW` },
+            { label: 'Required power rating with 2× margin', value: `${formatNumber(results.requiredPowerRating)} W` },
+            { label: 'Recommended standard power rating', value: results.recommendedPower === null ? 'No supported rating' : `${formatNumber(results.recommendedPower)} W` },
+          ]}
+          formula="R = (Vs − Vf) ÷ I; P = I² × R"
+          steps={[
+            'Convert the desired LED current from milliamps to amps.',
+            'Subtract LED forward voltage from supply voltage.',
+            'Divide the resistor voltage by current to find ideal resistance.',
+            'Round resistance upward to the next supported standard value.',
+            'Recalculate actual current and resistor power using the selected value.',
+          ]}
+        />
+      )}
 
       <section className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-5">
         <div className="flex items-start gap-3">

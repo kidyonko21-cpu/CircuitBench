@@ -7,11 +7,13 @@ import {
   RotateCcw,
   Zap,
 } from 'lucide-react'
+import { calculateVoltageDivider } from './logic/voltageDivider'
+import SaveCalculationControl from '../notebook/SaveCalculationControl'
 
 function formatNumber(value: number, digits = 4): string {
   if (!Number.isFinite(value)) return '—'
 
-  if (Math.abs(value) >= 0.001 && Math.abs(value) < 1_000_000) {
+  if (Math.abs(value) >= 0.001 && Math.abs(value) < 1000000) {
     return Number(value.toPrecision(digits)).toLocaleString('en-US', {
       maximumFractionDigits: digits,
     })
@@ -21,8 +23,14 @@ function formatNumber(value: number, digits = 4): string {
 }
 
 function formatResistance(value: number): string {
-  if (value >= 1_000_000) return `${formatNumber(value / 1_000_000)} MΩ`
-  if (value >= 1000) return `${formatNumber(value / 1000)} kΩ`
+  if (value >= 1000000) {
+    return `${formatNumber(value / 1000000)} MΩ`
+  }
+
+  if (value >= 1000) {
+    return `${formatNumber(value / 1000)} kΩ`
+  }
+
   return `${formatNumber(value)} Ω`
 }
 
@@ -42,34 +50,22 @@ function CircuitDiagram() {
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          {/* Input supply wiring */}
           <path d="M90 55 H210" />
           <path d="M90 55 V115" />
           <path d="M90 135 V155" />
-
-          {/* R1 connections */}
           <path d="M210 55 V85" />
           <path d="M210 145 V165" />
-
-          {/* R2 connections and ground return */}
           <path d="M210 225 V245" />
           <path d="M210 245 H90 V155" />
-
-          {/* Output connection */}
           <path d="M210 155 H450" />
-
-          {/* Battery plates */}
           <path d="M70 115 H110" strokeWidth="3.5" />
           <path d="M78 135 H102" strokeWidth="2.5" />
-
-          {/* Ground symbol */}
           <path d="M90 245 V252" />
           <path d="M72 252 H108" />
           <path d="M78 259 H102" />
           <path d="M84 266 H96" />
         </g>
 
-        {/* Resistors */}
         <g
           fill="none"
           stroke="#ff4f00"
@@ -80,7 +76,6 @@ function CircuitDiagram() {
           <path d="M210 165 L195 175 L225 185 L195 195 L225 205 L195 215 L210 225" />
         </g>
 
-        {/* Labels */}
         <g fill="#f4f5f6" fontSize="13" textAnchor="middle">
           <text x="90" y="30">Vin</text>
           <text x="270" y="108">R1</text>
@@ -132,57 +127,31 @@ export default function VoltageDividerCalculator() {
       return 'Enter all three values to calculate the voltage divider.'
     }
 
-    if (!inputsAreFinite) {
-      return 'Enter valid numerical values.'
-    }
-
-    if (voltage <= 0) {
-      return 'Input voltage must be greater than zero.'
-    }
+    if (!inputsAreFinite) return 'Enter valid numerical values.'
+    if (voltage <= 0) return 'Input voltage must be greater than zero.'
 
     if (r1 <= 0 || r2 <= 0) {
       return 'Both resistor values must be greater than zero.'
     }
 
-    if (!Number.isFinite(r1 + r2)) {
-      return 'The combined resistance is too large to calculate.'
-    }
-
     return null
   }, [inputsArePresent, inputsAreFinite, voltage, r1, r2])
 
-  const results = useMemo(() => {
+  const calculation = useMemo(() => {
     if (validationMessage) return null
 
-    const totalResistance = r1 + r2
-    const current = voltage / totalResistance
-    const outputVoltage = current * r2
-    const voltageAcrossR1 = current * r1
-    const powerOne = current * current * r1
-    const powerTwo = current * current * r2
-    const currentMilliAmps = current * 1000
-
-    if (
-      !Number.isFinite(totalResistance) ||
-      !Number.isFinite(current) ||
-      !Number.isFinite(outputVoltage) ||
-      !Number.isFinite(voltageAcrossR1) ||
-      !Number.isFinite(powerOne) ||
-      !Number.isFinite(powerTwo) ||
-      !Number.isFinite(currentMilliAmps)
-    ) {
-      return null
-    }
-
-    return {
-      totalResistance,
-      currentMilliAmps,
-      outputVoltage,
-      voltageAcrossR1,
-      powerOne,
-      powerTwo,
-    }
+    return calculateVoltageDivider({
+      inputVoltage: voltage,
+      upperResistance: r1,
+      lowerResistance: r2,
+    })
   }, [voltage, r1, r2, validationMessage])
+
+  const results =
+    calculation?.valid === true ? calculation.results : null
+
+  const calculationError =
+    calculation?.valid === false ? calculation.error : null
 
   function resetCalculator() {
     setInputVoltage('5')
@@ -286,10 +255,13 @@ export default function VoltageDividerCalculator() {
                     step="any"
                     inputMode="decimal"
                     value={field.value}
-                    onChange={(event) => field.setter(event.target.value)}
+                    onChange={(event) =>
+                      field.setter(event.target.value)
+                    }
                     placeholder={field.placeholder}
                     className="min-w-0 flex-1 bg-transparent px-3 py-3 text-sm text-white outline-none placeholder:text-slate-600"
                   />
+
                   <span className="flex min-w-14 shrink-0 items-center justify-center border-l border-[var(--color-border)] px-3 text-sm font-semibold text-[var(--color-muted)]">
                     {field.unit}
                   </span>
@@ -303,9 +275,11 @@ export default function VoltageDividerCalculator() {
               <Zap size={14} className="text-[var(--color-accent)]" />
               Voltage divider formula
             </div>
+
             <p className="mt-3 break-words font-mono text-base text-white">
               Vout = Vin × R2 / (R1 + R2)
             </p>
+
             <p className="mt-2 text-xs leading-5 text-[var(--color-muted)]">
               Output voltage is measured across R2, the lower resistor.
               This formula assumes no load is connected to the output.
@@ -361,7 +335,7 @@ export default function VoltageDividerCalculator() {
                     Voltage across R1
                   </span>
                   <span className="text-sm font-bold text-white">
-                    {formatNumber(results.voltageAcrossR1)} V
+                    {formatNumber(results.voltageAcrossUpper)} V
                   </span>
                 </div>
 
@@ -376,11 +350,11 @@ export default function VoltageDividerCalculator() {
                   },
                   {
                     label: 'Power dissipation — R1',
-                    value: `${formatNumber(results.powerOne * 1000)} mW`,
+                    value: `${formatNumber(results.upperPower * 1000)} mW`,
                   },
                   {
                     label: 'Power dissipation — R2',
-                    value: `${formatNumber(results.powerTwo * 1000)} mW`,
+                    value: `${formatNumber(results.lowerPower * 1000)} mW`,
                   },
                 ].map((item) => (
                   <div
@@ -401,8 +375,8 @@ export default function VoltageDividerCalculator() {
                 role="status"
                 className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-4 text-xs text-[var(--color-muted)]"
               >
-                The calculated values exceed the supported numerical range.
-                Try smaller input values.
+                {calculationError ??
+                  'The calculated values are unavailable. Check your inputs.'}
               </div>
             )}
           </section>
@@ -413,6 +387,34 @@ export default function VoltageDividerCalculator() {
           </section>
         </div>
       </div>
+
+      {results && (
+        <SaveCalculationControl
+          calculator="Voltage divider"
+          title="Voltage divider calculation"
+          inputs={[
+            { label: 'Input voltage', value: `${inputVoltage} V` },
+            { label: 'Upper resistor (R1)', value: `${resistorOne} Ω` },
+            { label: 'Lower resistor (R2)', value: `${resistorTwo} Ω` },
+          ]}
+          results={[
+            { label: 'Output voltage across R2', value: `${formatNumber(results.outputVoltage)} V` },
+            { label: 'Voltage across R1', value: `${formatNumber(results.voltageAcrossUpper)} V` },
+            { label: 'Divider current', value: `${formatNumber(results.currentMilliAmps)} mA` },
+            { label: 'Total resistance', value: formatResistance(results.totalResistance) },
+            { label: 'Power dissipation — R1', value: `${formatNumber(results.upperPower * 1000)} mW` },
+            { label: 'Power dissipation — R2', value: `${formatNumber(results.lowerPower * 1000)} mW` },
+          ]}
+          formula="Vout = Vin × R2 / (R1 + R2)"
+          steps={[
+            'Add R1 and R2 to calculate total series resistance.',
+            'Divide input voltage by total resistance to calculate divider current.',
+            'Multiply input voltage by R2 divided by total resistance to calculate output voltage.',
+            'Calculate each resistor power using P = I² × R.',
+            'This result assumes an unloaded voltage divider.',
+          ]}
+        />
+      )}
 
       <section className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-5">
         <div className="flex items-start gap-3">

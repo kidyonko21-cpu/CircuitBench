@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   BookOpen,
   Clock3,
@@ -8,57 +8,16 @@ import {
   Plus,
   Search,
   Trash2,
+  Calculator,
 } from 'lucide-react'
 
-type ProjectStatus = 'Planning' | 'In progress' | 'Completed'
-
-interface NotebookProject {
-  id: string
-  title: string
-  description: string
-  notes: string
-  status: ProjectStatus
-  createdAt: string
-  updatedAt: string
-}
-
-const STORAGE_KEY = 'circuitbench-project-notebook-v1'
-
-function loadProjects(): NotebookProject[] {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY)
-
-    if (!stored) return []
-
-    const parsed: unknown = JSON.parse(stored)
-
-    if (!Array.isArray(parsed)) return []
-
-    return parsed.filter(
-      (project): project is NotebookProject =>
-        typeof project === 'object' &&
-        project !== null &&
-        typeof project.id === 'string' &&
-        typeof project.title === 'string' &&
-        typeof project.description === 'string' &&
-        typeof project.notes === 'string' &&
-        ['Planning', 'In progress', 'Completed'].includes(project.status) &&
-        typeof project.createdAt === 'string' &&
-        typeof project.updatedAt === 'string',
-    )
-  } catch {
-    return []
-  }
-}
-
-function saveProjects(projects: NotebookProject[]): boolean {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(projects))
-    return true
-  } catch {
-    return false
-  }
-}
+import {
+  deleteCalculationFromProject,
+  loadProjects,
+  saveProjects,
+  type NotebookProject,
+  type ProjectStatus,
+} from './notebookStorage'
 
 function createProject(): NotebookProject {
   const now = new Date().toISOString()
@@ -71,6 +30,7 @@ function createProject(): NotebookProject {
     status: 'Planning',
     createdAt: now,
     updatedAt: now,
+    calculations: [],
   }
 }
 
@@ -93,6 +53,17 @@ export default function ProjectNotebook() {
   )
   const [searchQuery, setSearchQuery] = useState('')
   const [storageError, setStorageError] = useState(false)
+
+  useEffect(() => {
+    const refreshProjects = () => setProjects(loadProjects())
+    window.addEventListener('circuitbench-notebook-updated', refreshProjects)
+    window.addEventListener('storage', refreshProjects)
+
+    return () => {
+      window.removeEventListener('circuitbench-notebook-updated', refreshProjects)
+      window.removeEventListener('storage', refreshProjects)
+    }
+  }, [])
 
   const activeProject = projects.find(
     (project) => project.id === activeProjectId,
@@ -142,6 +113,15 @@ export default function ProjectNotebook() {
 
     setProjects(updatedProjects)
     setStorageError(!saveProjects(updatedProjects))
+  }
+
+  function handleDeleteCalculation(calculationId: string) {
+    if (!activeProjectId) return
+
+    const saved = deleteCalculationFromProject(activeProjectId, calculationId)
+    const updatedProjects = loadProjects()
+    setProjects(updatedProjects)
+    setStorageError(!saved)
   }
 
   function handleDeleteProject(projectId: string) {
@@ -443,6 +423,93 @@ Next steps`}
                   className="w-full resize-y rounded-lg border border-[var(--color-border)] bg-[var(--color-sidebar)] px-4 py-4 text-sm leading-7 text-white outline-none transition-colors placeholder:text-[var(--color-muted)] focus:border-[var(--color-accent)]"
                 />
               </div>
+
+              <section className="space-y-3 border-t border-[var(--color-border)] pt-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Calculator size={16} className="text-[var(--color-accent)]" />
+                    <h2 className="text-sm font-bold text-white">Saved calculations</h2>
+                  </div>
+                  <span className="text-[10px] text-[var(--color-muted)]">
+                    {activeProject.calculations.length} saved
+                  </span>
+                </div>
+
+                {activeProject.calculations.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-[var(--color-border)] p-4 text-xs leading-5 text-[var(--color-muted)]">
+                    No calculations saved to this project yet. Use a calculator's Save to project control to keep its inputs, results, and formula here.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {activeProject.calculations.map((calculation) => (
+                      <article
+                        key={calculation.id}
+                        className="rounded-lg border border-[var(--color-border)] bg-[#17191d]/50 p-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <p className="text-sm font-semibold text-white">
+                              {calculation.title}
+                            </p>
+                            <p className="mt-1 text-[10px] text-[var(--color-muted)]">
+                              {calculation.calculator} · {formatDate(calculation.createdAt)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCalculation(calculation.id)}
+                            aria-label={`Delete ${calculation.title}`}
+                            className="rounded-md p-1.5 text-[var(--color-muted)] transition-colors hover:bg-red-400/10 hover:text-red-300"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+
+                        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                          <div>
+                            <h3 className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+                              Inputs
+                            </h3>
+                            <dl className="mt-2 space-y-1.5">
+                              {calculation.inputs.map((item, index) => (
+                                <div key={`${item.label}-${index}`} className="flex justify-between gap-3 text-xs">
+                                  <dt className="text-[var(--color-muted)]">{item.label}</dt>
+                                  <dd className="text-right font-medium text-white">{item.value}</dd>
+                                </div>
+                              ))}
+                            </dl>
+                          </div>
+                          <div>
+                            <h3 className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-muted)]">
+                              Results
+                            </h3>
+                            <dl className="mt-2 space-y-1.5">
+                              {calculation.results.map((item, index) => (
+                                <div key={`${item.label}-${index}`} className="flex justify-between gap-3 text-xs">
+                                  <dt className="text-[var(--color-muted)]">{item.label}</dt>
+                                  <dd className="text-right font-medium text-white">{item.value}</dd>
+                                </div>
+                              ))}
+                            </dl>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 border-t border-[var(--color-border)] pt-3">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--color-muted)]">Formula</p>
+                          <p className="mt-1 break-words font-mono text-xs text-white">{calculation.formula}</p>
+                          {calculation.steps.length > 0 && (
+                            <ol className="mt-2 list-inside list-decimal space-y-1 text-xs leading-5 text-[var(--color-muted)]">
+                              {calculation.steps.map((step, index) => (
+                                <li key={`${calculation.id}-step-${index}`}>{step}</li>
+                              ))}
+                            </ol>
+                          )}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border)] pt-4">
                 <p className="flex items-center gap-2 text-xs text-[var(--color-muted)]">

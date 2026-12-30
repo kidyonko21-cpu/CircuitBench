@@ -1,13 +1,15 @@
 
 import { useMemo, useState } from 'react'
+import { Activity, Calculator, RotateCcw, Zap } from 'lucide-react'
+import SaveCalculationControl from '../notebook/SaveCalculationControl'
 import {
-  Activity,
-  Calculator,
-  RotateCcw,
-  Zap,
-} from 'lucide-react'
-
-type Quantity = 'voltage' | 'current' | 'resistance' | 'power'
+  calculateOhmsLaw,
+  formulas,
+  formulaSteps,
+  getFormulaPair,
+  type FormulaPair,
+  type Quantity,
+} from './logic/ohmsLaw'
 
 type Unit = {
   label: string
@@ -59,95 +61,17 @@ const quantityInfo: Record<
 
 const quantities = Object.keys(quantityInfo) as Quantity[]
 
-const formulas: Record<string, string> = {
-  'voltage-current': 'R = V ÷ I     P = V × I',
-  'voltage-resistance': 'I = V ÷ R     P = V² ÷ R',
-  'voltage-power': 'I = P ÷ V     R = V² ÷ P',
-  'current-resistance': 'V = I × R     P = I² × R',
-  'current-power': 'V = P ÷ I     R = P ÷ I²',
-  'resistance-power': 'I = √(P ÷ R)     V = √(P × R)',
-}
-
-function calculate(
-  first: Quantity,
-  firstValue: number,
-  second: Quantity,
-  secondValue: number,
-): Record<Quantity, number> | null {
-  const values: Partial<Record<Quantity, number>> = {
-    [first]: firstValue,
-    [second]: secondValue,
-  }
-
-  let voltage: number
-  let current: number
-  let resistance: number
-  let power: number
-
-  const pair = [first, second].sort().join('-')
-
-  switch (pair) {
-    case 'current-voltage':
-      voltage = values.voltage!
-      current = values.current!
-      resistance = voltage / current
-      power = voltage * current
-      break
-
-    case 'resistance-voltage':
-      voltage = values.voltage!
-      resistance = values.resistance!
-      current = voltage / resistance
-      power = voltage * current
-      break
-
-    case 'power-voltage':
-      voltage = values.voltage!
-      power = values.power!
-      current = power / voltage
-      resistance = voltage / current
-      break
-
-    case 'current-resistance':
-      current = values.current!
-      resistance = values.resistance!
-      voltage = current * resistance
-      power = voltage * current
-      break
-
-    case 'current-power':
-      current = values.current!
-      power = values.power!
-      voltage = power / current
-      resistance = voltage / current
-      break
-
-    case 'power-resistance':
-      power = values.power!
-      resistance = values.resistance!
-      current = Math.sqrt(power / resistance)
-      voltage = current * resistance
-      break
-
-    default:
-      return null
-  }
-
-  const results = { voltage, current, resistance, power }
-
-  if (
-    !Object.values(results).every(
-      (value) => Number.isFinite(value) && value > 0,
-    )
-  ) {
-    return null
-  }
-
-  return results
+const initialUnits: Record<Quantity, number> = {
+  voltage: 1,
+  current: 0.001,
+  resistance: 1,
+  power: 1,
 }
 
 function formatValue(value: number): string {
+  if (!Number.isFinite(value)) return '—'
   if (value === 0) return '0'
+
   if (Math.abs(value) >= 0.001 && Math.abs(value) < 1000000) {
     return Number(value.toPrecision(5)).toLocaleString('en-US', {
       maximumFractionDigits: 5,
@@ -155,13 +79,6 @@ function formatValue(value: number): string {
   }
 
   return value.toExponential(4)
-}
-
-const initialUnits: Record<Quantity, number> = {
-  voltage: 1,
-  current: 0.001,
-  resistance: 1,
-  power: 1,
 }
 
 export default function OhmsLawCalculator() {
@@ -175,22 +92,45 @@ export default function OhmsLawCalculator() {
   const firstNumber = Number(firstInput)
   const secondNumber = Number(secondInput)
 
-  const validInputs =
+  const firstValid =
     firstInput.trim() !== '' &&
-    secondInput.trim() !== '' &&
     Number.isFinite(firstNumber) &&
+    firstNumber > 0
+
+  const secondValid =
+    secondInput.trim() !== '' &&
     Number.isFinite(secondNumber) &&
-    firstNumber > 0 &&
     secondNumber > 0
+
+  const validInputs = firstValid && secondValid
+
+  const formulaKey: FormulaPair | null = getFormulaPair(first, second)
+  const formula = formulaKey
+    ? formulas[formulaKey]
+    : 'Select two different electrical quantities.'
+
+  const steps = formulaKey ? formulaSteps[formulaKey] : []
 
   const results = useMemo(() => {
     if (!validInputs) return null
 
-    return calculate(
+    const convertedFirst = firstNumber * firstUnit
+    const convertedSecond = secondNumber * secondUnit
+
+    if (
+      !Number.isFinite(convertedFirst) ||
+      !Number.isFinite(convertedSecond) ||
+      convertedFirst <= 0 ||
+      convertedSecond <= 0
+    ) {
+      return null
+    }
+
+    return calculateOhmsLaw(
       first,
-      firstNumber * firstUnit,
+      convertedFirst,
       second,
-      secondNumber * secondUnit,
+      convertedSecond,
     )
   }, [
     first,
@@ -202,8 +142,7 @@ export default function OhmsLawCalculator() {
     validInputs,
   ])
 
-  const formulaKey = [first, second].sort().join('-')
-  const formula = formulas[formulaKey]
+  const calculationError = validInputs && !results
 
   function resetCalculator() {
     setFirst('voltage')
@@ -229,21 +168,23 @@ export default function OhmsLawCalculator() {
       label: 'First known value',
       quantity: first,
       value: firstInput,
-      unitFactor: firstUnit,
       setQuantity: updateFirstQuantity,
       setValue: setFirstInput,
+      unitFactor: firstUnit,
       setUnit: setFirstUnit,
       excluded: second,
+      error: !firstValid,
     },
     {
       label: 'Second known value',
       quantity: second,
       value: secondInput,
-      unitFactor: secondUnit,
       setQuantity: updateSecondQuantity,
       setValue: setSecondInput,
+      unitFactor: secondUnit,
       setUnit: setSecondUnit,
       excluded: first,
+      error: !secondValid,
     },
   ]
 
@@ -292,8 +233,8 @@ export default function OhmsLawCalculator() {
           </div>
 
           <div className="space-y-5">
-            {inputFields.map((field, index) => (
-              <div key={index} className="space-y-3">
+            {inputFields.map((field) => (
+              <div key={field.label} className="space-y-3">
                 <label className="block text-xs font-semibold text-[var(--color-muted)]">
                   {field.label}
                 </label>
@@ -324,15 +265,24 @@ export default function OhmsLawCalculator() {
                     inputMode="decimal"
                     placeholder="Enter a value"
                     value={field.value}
-                    onChange={(event) => field.setValue(event.target.value)}
-                    className="min-w-0 rounded-lg border border-[var(--color-border)] bg-[#17191d] px-3 py-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-[var(--color-accent)]"
+                    aria-invalid={field.error}
+                    onChange={(event) =>
+                      field.setValue(event.target.value)
+                    }
+                    className={`min-w-0 rounded-lg border bg-[#17191d] px-3 py-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-[var(--color-accent)] ${
+                      field.error
+                        ? 'border-red-500/60'
+                        : 'border-[var(--color-border)]'
+                    }`}
                   />
                 </div>
 
                 <select
                   aria-label={`${field.label} unit`}
                   value={field.unitFactor}
-                  onChange={(event) => field.setUnit(Number(event.target.value))}
+                  onChange={(event) =>
+                    field.setUnit(Number(event.target.value))
+                  }
                   className="w-full rounded-lg border border-[var(--color-border)] bg-[#17191d] px-3 py-2.5 text-xs text-[var(--color-muted)] outline-none focus:border-[var(--color-accent)]"
                 >
                   {quantityInfo[field.quantity].units.map((unit) => (
@@ -341,6 +291,12 @@ export default function OhmsLawCalculator() {
                     </option>
                   ))}
                 </select>
+
+                {field.error && (
+                  <p className="text-xs text-red-400" role="alert">
+                    Enter a valid number greater than zero.
+                  </p>
+                )}
               </div>
             ))}
           </div>
@@ -350,9 +306,23 @@ export default function OhmsLawCalculator() {
               <Zap size={14} className="text-[var(--color-accent)]" />
               Applied formulas
             </div>
+
             <p className="mt-3 font-mono text-sm leading-7 text-white">
               {formula}
             </p>
+
+            {steps.length > 0 && (
+              <div className="mt-3 space-y-2 border-t border-[var(--color-border)] pt-3">
+                {steps.map((step, index) => (
+                  <p
+                    key={index}
+                    className="text-xs leading-5 text-[var(--color-muted)]"
+                  >
+                    {index + 1}. {step}
+                  </p>
+                ))}
+              </div>
+            )}
           </div>
         </section>
 
@@ -374,8 +344,8 @@ export default function OhmsLawCalculator() {
           {results ? (
             <div className="space-y-3">
               {quantities.map((quantity) => {
-                const isKnown = quantity === first || quantity === second
-                const value = results[quantity]
+                const isKnown =
+                  quantity === first || quantity === second
 
                 return (
                   <div
@@ -392,7 +362,7 @@ export default function OhmsLawCalculator() {
                           {quantityInfo[quantity].label}
                         </p>
                         <p className="mt-1 text-2xl font-bold tracking-tight text-white">
-                          {formatValue(value)}
+                          {formatValue(results[quantity])}
                           <span className="ml-2 text-sm font-medium text-[var(--color-muted)]">
                             {quantityInfo[quantity].symbol}
                           </span>
@@ -423,23 +393,49 @@ export default function OhmsLawCalculator() {
                 className="mx-auto text-[var(--color-muted)]"
               />
               <p className="mt-3 text-sm font-semibold text-white">
-                Results unavailable
+                {!firstValid || !secondValid
+                  ? 'Check your inputs'
+                  : 'Results unavailable'}
               </p>
               <p className="mt-2 text-xs leading-5 text-[var(--color-muted)]">
-                Enter two positive, finite values to calculate the remaining
-                electrical quantities.
+                {calculationError
+                  ? 'The calculation produced an invalid numerical result. Check your inputs and selected units.'
+                  : 'Enter two positive, finite values to calculate the remaining electrical quantities.'}
               </p>
             </div>
           )}
         </section>
       </div>
 
+      {results && (
+        <SaveCalculationControl
+          calculator="Ohm's Law"
+          title="Ohm's Law calculation"
+          inputs={[
+            {
+              label: quantityInfo[first].label,
+              value: `${firstInput} ${quantityInfo[first].units.find((unit) => unit.factor === firstUnit)?.symbol ?? quantityInfo[first].symbol}`,
+            },
+            {
+              label: quantityInfo[second].label,
+              value: `${secondInput} ${quantityInfo[second].units.find((unit) => unit.factor === secondUnit)?.symbol ?? quantityInfo[second].symbol}`,
+            },
+          ]}
+          results={quantities.map((quantity) => ({
+            label: quantityInfo[quantity].label,
+            value: `${formatValue(results[quantity])} ${quantityInfo[quantity].symbol}`,
+          }))}
+          formula={formula}
+          steps={steps}
+        />
+      )}
+
       <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 md:p-6">
         <h2 className="font-bold text-white">Understanding Ohm's Law</h2>
         <p className="mt-2 text-sm leading-6 text-[var(--color-muted)]">
-          Ohm's Law describes the relationship between voltage, current,
-          and resistance in an electrical circuit. Electrical power is
-          calculated using voltage and current.
+          Ohm's Law describes the relationship between voltage, current, and
+          resistance in an electrical circuit. Electrical power is calculated
+          using voltage and current.
         </p>
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
